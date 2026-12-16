@@ -1,40 +1,26 @@
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import { ReactNode, useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { Brief, chapters, EventDef, events, makeBrief, MASTERY_ROUNDS, Moment, PartnerStyle, pathStates } from './content';
 import { loadProgress, saveRound } from './db';
 import { Feedback, getFeedback, getHint, hasKey, Hint, Line, useConversation } from './gemini';
+import { CheckUp, ExerciseScreen, LevelScreen, SpeechHome, SpeechRoute } from './SpeechScreens';
+import { Button, c, Card, IconName, Page, t } from './ui';
 
-const c = { bg: '#2C2C2A', card: '#444441', text: '#F1EFE8', dim: '#B4B2A9', faint: '#888780', accent: '#AFA9EC', onAccent: '#26215C', ring: '#3C3489', hill: '#343432', river: '#34395C', road: '#5F5E5A', tree: '#3D5248', gold: '#EF9F27' };
 const MAX_SECONDS = 5 * 60;
 
 // shortcut: a state-based router, because Expo Router needs native modules and another full build.
 // Move to Expo Router when the app gains tabs or deep links.
 type Screen =
   | { name: 'home' }
+  | SpeechRoute
   | { name: 'path' }
   | { name: 'events' }
   | { name: 'event'; event: EventDef }
   | { name: 'brief'; brief: Brief }
   | { name: 'talk'; brief: Brief }
   | { name: 'feedback'; brief: Brief; lines: Line[] };
-
-type IconName = keyof typeof Ionicons.glyphMap;
-const t = {
-  h: { color: c.text, fontSize: 24, fontWeight: '500' as const },
-  body: { color: c.text, fontSize: 16, lineHeight: 23 },
-  dim: { color: c.dim, fontSize: 14, lineHeight: 20 },
-};
-
-function Button({ label, onPress, quiet, disabled }: { label: string; onPress: () => void; quiet?: boolean; disabled?: boolean }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
-      style={{ backgroundColor: quiet ? c.card : c.accent, borderRadius: 10, padding: 14, alignItems: 'center', opacity: disabled ? 0.4 : 1 }}>
-      <Text style={{ color: quiet ? c.text : c.onAccent, fontSize: 17, fontWeight: '500' }}>{label}</Text>
-    </Pressable>
-  );
-}
 
 function IconButton({ label, icon, active, onPress }: { label: string; icon: IconName; active?: boolean; onPress: () => void }) {
   return (
@@ -47,32 +33,11 @@ function IconButton({ label, icon, active, onPress }: { label: string; icon: Ico
   );
 }
 
-const Card = ({ children, outlined }: { children: ReactNode; outlined?: boolean }) => (
-  <View style={{ backgroundColor: c.card, borderRadius: 10, padding: 12, gap: 4, borderWidth: 1, borderColor: outlined ? c.accent : c.card }}>{children}</View>
-);
-
-// Scrolling content above, main actions pinned at the bottom within thumb reach.
-function Page({ children, actions, back }: { children: ReactNode; actions: ReactNode; back?: () => void }) {
-  return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg }}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, paddingTop: 64, gap: 12 }} keyboardShouldPersistTaps="handled">
-        {back && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={back} hitSlop={12} style={{ alignSelf: 'flex-start' }}>
-            <Ionicons name="arrow-back" size={24} color={c.dim} />
-          </Pressable>
-        )}
-        {children}
-      </ScrollView>
-      <View style={{ padding: 20, paddingBottom: 40, gap: 12 }}>{actions}</View>
-    </KeyboardAvoidingView>
-  );
-}
-
 function Landing({ go }: { go: (s: Screen) => void }) {
   const [progress] = useState(loadProgress);
   const skills = chapters[0].skills;
   const states = pathStates(skills, progress.met);
-  const next = skills[Math.max(0, states.indexOf('current'))];
+  const next = skills[states.includes('current') ? states.indexOf('current') : skills.length - 1];
   const done = states.filter((s) => s === 'mastered').length;
   const title = (icon: IconName, name: string) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 6 }}>
@@ -84,7 +49,7 @@ function Landing({ go }: { go: (s: Screen) => void }) {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, justifyContent: 'center', padding: 20, gap: 12 }}>
       <Text style={[t.h, { textAlign: 'center' }]} accessibilityRole="header">Rep</Text>
-      <Text style={[t.dim, { textAlign: 'center', marginBottom: 12 }]}>What do you want to practise?</Text>
+      <Text style={[t.dim, { textAlign: 'center', marginBottom: 12 }]}>What do you want to practice?</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={`Path. Next: ${next.name}. ${done} of ${skills.length} skills mastered`} onPress={() => go({ name: 'path' })}>
         <Card outlined>
           {title('map', 'Path')}
@@ -98,6 +63,12 @@ function Landing({ go }: { go: (s: Screen) => void }) {
         <Card>
           {title('calendar', 'Events')}
           <Text style={[t.dim, { paddingBottom: 8 }]}>Rehearse a date or networking</Text>
+        </Card>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Speech training. How you sound" onPress={() => go({ name: 'speech' })}>
+        <Card>
+          {title('mic', 'Speech training')}
+          <Text style={[t.dim, { paddingBottom: 8 }]}>How you sound</Text>
         </Card>
       </Pressable>
       {!hasKey && <Text style={[t.dim, { textAlign: 'center' }]}>No Gemini key found. Add EXPO_PUBLIC_GEMINI_KEY to rep/.env and restart.</Text>}
@@ -124,14 +95,14 @@ function EventsList({ go }: { go: (s: Screen) => void }) {
   );
 }
 
-// Night-map decoration: [x, y, diameter, colour], x and y as fractions of the map's size.
+// Night-map decoration: [x, y, diameter, color], x and y as fractions of the map's size.
 const scenery: [number, number, number, string][] = [
   [0.05, 0.22, 280, c.hill], [1, 0.62, 320, c.hill], [0.1, 1, 300, c.hill],
   [0.6, 0.34, 30, c.tree], [0.1, 0.56, 34, c.tree], [0.9, 0.9, 28, c.tree], [0.14, 0.12, 24, c.tree], [0.56, 0.47, 20, c.tree],
   [0.45, 0.07, 26, c.dim],
   [0.3, 0.05, 3, c.faint], [0.6, 0.12, 3, c.faint], [0.45, 0.3, 2, c.faint], [0.95, 0.25, 3, c.faint], [0.04, 0.4, 2, c.faint], [0.7, 0.7, 2, c.faint],
 ];
-const ROAD_DOTS = 240; // enough that neighbouring dots overlap into a solid road
+const ROAD_DOTS = 240; // enough that neighboring dots overlap into a solid road
 
 // shortcut: the map is drawn from plain views (the road is a row of overlapping dots), because
 // an SVG library is a native module and needs another full build. Swap in real artwork later.
@@ -201,7 +172,7 @@ function PathMap({ go }: { go: (s: Screen) => void }) {
           <Text style={t.dim}>{met >= MASTERY_ROUNDS ? `Mastered · ${met} rounds, getting harder` : `Round ${met + 1} of ${MASTERY_ROUNDS} to master`}</Text>
           <Text style={t.body}>{skill.name}</Text>
         </Card>
-        <Button label={skill.id === current.id ? 'Continue' : 'Practise again'} disabled={!hasKey}
+        <Button label={skill.id === current.id ? 'Continue' : 'Practice again'} disabled={!hasKey}
           onPress={() => go({ name: 'brief', brief: makeBrief({ kind: 'skill', skill }, met) })} />
       </View>
     </View>
@@ -248,7 +219,7 @@ function BriefScreen({ brief, go }: { brief: Brief; go: (s: Screen) => void }) {
   const back = () => go(src.kind === 'moment' ? { name: 'event', event: src.event } : { name: 'path' });
   return (
     <Page back={back} actions={<>
-      <Text style={[t.dim, { textAlign: 'center' }]}>Your microphone will be on. Practise somewhere private.</Text>
+      <Text style={[t.dim, { textAlign: 'center' }]}>Your microphone will be on. Practice somewhere private.</Text>
       <Button label="Start talking" onPress={() => go({ name: 'talk', brief })} />
     </>}>
       <Text style={t.dim}>{src.kind === 'skill' ? 'Learn · 1 min' : src.event.name}</Text>
@@ -273,6 +244,7 @@ function Talk({ brief, go }: { brief: Brief; go: (s: Screen) => void }) {
   const [hint, setHint] = useState<Hint | 'loading' | 'failed' | null>(null);
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState('');
+  const hintRequest = useRef(0); // a reply to a closed or replaced request is ignored
 
   const end = () => { convo.stop(); go({ name: 'feedback', brief, lines: convo.transcript() }); };
 
@@ -285,11 +257,14 @@ function Talk({ brief, go }: { brief: Brief; go: (s: Screen) => void }) {
   useEffect(() => { if (seconds >= MAX_SECONDS) end(); }, [seconds]);
 
   const askHint = async () => {
+    const request = ++hintRequest.current;
     convo.setPaused(true); setHint('loading');
-    try { setHint(await getHint(brief.goal, brief.partnerName, convo.transcript())); } catch { setHint('failed'); }
+    const reply = await getHint(brief.goal, brief.partnerName, convo.transcript()).catch(() => 'failed' as const);
+    if (request === hintRequest.current) setHint(reply);
   };
-  const closeHint = () => { convo.setPaused(false); setHint(null); };
-  const send = () => { if (draft.trim()) convo.sendText(draft.trim()); setDraft(''); };
+  const closeHint = () => { hintRequest.current++; convo.setPaused(false); setHint(null); };
+  // An unsent line stays in the box.
+  const send = () => { if (draft.trim() && convo.sendText(draft.trim())) setDraft(''); };
 
   const speaking = convo.phase === 'speaking';
   const status = convo.error ?? (
@@ -403,6 +378,10 @@ export default function App() {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <StatusBar style="light" />
       {screen.name === 'home' ? <Landing key={visit} go={go} />
+        : screen.name === 'speech' ? <SpeechHome key={visit} go={go} />
+        : screen.name === 'speechLevel' ? <LevelScreen key={visit} then={screen.then} go={go} />
+        : screen.name === 'checkup' ? <CheckUp key={visit} go={go} />
+        : screen.name === 'exercise' ? <ExerciseScreen key={visit} id={screen.id} go={go} />
         : screen.name === 'path' ? <PathMap key={visit} go={go} />
         : screen.name === 'events' ? <EventsList key={visit} go={go} />
         : screen.name === 'event' ? <EventDetail key={visit} event={screen.event} go={go} />

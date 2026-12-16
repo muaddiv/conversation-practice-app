@@ -29,7 +29,7 @@
         "react-native-audio-api",
         {
           "iosBackgroundMode": false,
-          "iosMicrophonePermission": "Rep uses the microphone so you can practise speaking.",
+          "iosMicrophonePermission": "Rep uses the microphone so you can practice speaking.",
           "androidPermissions": [
             "android.permission.RECORD_AUDIO",
             "android.permission.MODIFY_AUDIO_SETTINGS"

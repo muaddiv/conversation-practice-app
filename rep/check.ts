@@ -1,6 +1,7 @@
 // Run with: node check.ts
 import assert from 'node:assert/strict';
 import { chapters, events, makeBrief, pathStates, styleForRounds } from './content.ts';
+import { measure, missedWords, pickFocus, wavBase64, wordsPerMinute } from './speech.ts';
 
 const skills = chapters[0].skills;
 const ids = skills.map((s) => s.id);
@@ -28,3 +29,24 @@ assert.match(momentBrief.systemPrompt, /first date/, 'the event sets the partner
 assert.equal(momentBrief.title, 'A date · When it goes quiet');
 
 console.log('content checks passed');
+
+// Speech training: the on-phone measurements.
+const quietRoom = Array(10).fill(-70), talking = Array(30).fill(-20);
+const m = measure([...quietRoom, ...talking, ...Array(25).fill(-70), ...talking, ...quietRoom]);
+assert.equal(m.loudness, -20);
+assert.equal(m.longPauses, 1, 'a 2.5 s silence between words is a long pause; silence at either end is not');
+assert.equal(m.spoken, 6, 'long pauses do not count as speaking time');
+assert.equal(measure(Array(50).fill(-70)).loudness, null, 'a silent take has no loudness');
+assert.equal(measure(Array(50).fill(-20)).loudness, -20, 'speech with no silence is still heard');
+assert.equal(measure([]).loudness, null);
+assert.equal(wordsPerMinute(15, 6), 150);
+assert.deepEqual(missedWords('Red lorry, yellow lorry.', 'red lorry yellow'), ['lorry'], 'a word said once does not cover two');
+assert.deepEqual(missedWords('I wasn’t sure.', "I wasn't sure"), [], 'apostrophe styles match');
+const words = (n: number, fillers = 0) => ({ transcript: '', words: n, fillers: Array(fillers).fill('um') });
+assert.equal(pickFocus(-8, m, words(15, 5)), 'volume', 'a quiet voice comes first');
+assert.equal(pickFocus(0, m, words(15, 3)), 'fillers');
+assert.equal(pickFocus(0, m, words(20)), 'pace');
+assert.equal(pickFocus(0, m, words(14)), null);
+assert.equal(pickFocus(0, m, null), null);
+assert.equal(Buffer.from(wavBase64([new Float32Array(1600)]), 'base64').length, 44 + 3200);
+console.log('speech checks passed');
