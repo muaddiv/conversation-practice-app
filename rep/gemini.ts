@@ -1,6 +1,7 @@
 // Everything that talks to Gemini: the live spoken conversation and the short text calls.
 import { useEffect, useRef, useState } from 'react';
 import { AudioBufferQueueSourceNode, AudioContext, AudioManager, AudioRecorder } from 'react-native-audio-api';
+import { parseWords, speechPrompt, wavBase64, Words } from './speech';
 
 const KEY = process.env.EXPO_PUBLIC_GEMINI_KEY ?? '';
 const LIVE_MODEL = 'gemini-3.8-live';
@@ -93,8 +94,9 @@ export function useConversation(systemPrompt: string) {
 
   async function start() {
     if ((await AudioManager.requestRecordingPermissions()) !== 'Granted') {
-      setError('Microphone access is off. Allow it in Settings to practise by speaking.'); stop(); return;
+      setError('Microphone access is off. Allow it in Settings to practice by speaking.'); stop(); return;
     }
+    if (s.stopped) return;
     AudioManager.setSystemOptions({ ios: { category: 'playAndRecord', mode: ECHO_CANCEL ? 'voiceChat' : 'default', options: ['defaultToSpeaker', 'allowBluetoothHFP'] } });
     await AudioManager.setAudioSessionActivity(true);
     if (s.stopped) return;
@@ -152,18 +154,23 @@ export function useConversation(systemPrompt: string) {
     phase, error, lines, muted,
     toggleMute: () => { s.muted = !s.muted; setMuted(s.muted); },
     setPaused: (p: boolean) => { s.paused = p; },
-    sendText: (text: string) => { s.ws?.send(JSON.stringify({ realtimeInput: { text } })); push('you', text); },
+    // False when there is no live conversation to send to.
+    sendText: (text: string) => {
+      if (phase === 'connecting' || s.ws?.readyState !== 1) return false;
+      s.ws.send(JSON.stringify({ realtimeInput: { text } })); push('you', text);
+      return true;
+    },
     stop,
     transcript: () => s.lines,
   };
 }
 
 // Model output is untrusted: ask for JSON, then check the fields we rely on.
-async function generateJson(prompt: string): Promise<Record<string, unknown>> {
+async function generateJson(prompt: string, ...more: object[]): Promise<Record<string, unknown>> {
   const res = await fetch(TEXT_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': KEY },
-    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } }),
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, ...more] }], generationConfig: { responseMimeType: 'application/json' } }),
   });
   if (!res.ok) throw new Error(`Feedback service returned ${res.status}`);
   const text = (await res.json())?.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -179,9 +186,9 @@ const script = (lines: Line[], partner: string) => lines.map((l) => `${l.who ===
 export type Feedback = { goalMet: boolean; worked: string; tryNext: string };
 
 export async function getFeedback(goal: string, partner: string, lines: Line[]): Promise<Feedback> {
-  const j = await generateJson(`You are a kind, specific conversation coach. A learner has just practised a spoken conversation.
+  const j = await generateJson(`You are a kind, specific conversation coach. A learner has just practiced a spoken conversation.
 Goal: ${goal}
-Transcript (Learner is the person practising, ${partner} is the practice partner). It comes from speech recognition, so ignore spelling and small errors:
+Transcript (Learner is the person practicing, ${partner} is the practice partner). It comes from speech recognition, so ignore spelling and small errors:
 ${script(lines, partner)}
 
 Reply with JSON only: {"goalMet": boolean, "worked": string, "tryNext": string}
@@ -196,7 +203,7 @@ Speak to the learner as "you". No lists.`);
 export type Hint = { line: string; why: string };
 
 export async function getHint(goal: string, partner: string, lines: Line[]): Promise<Hint> {
-  const j = await generateJson(`A learner is practising a spoken conversation with ${partner} and has gone blank.
+  const j = await generateJson(`A learner is practicing a spoken conversation with ${partner} and has gone blank.
 Their goal: ${goal}
 Conversation so far${lines.length ? '' : ' (nothing has been said yet, so suggest a way to open)'}:
 ${script(lines, partner)}
@@ -205,4 +212,9 @@ Reply with JSON only: {"line": string, "why": string}
 - line: one short, natural thing the learner could say next. It responds to the last thing ${partner} said and moves towards the goal. Never repeat a question the learner already asked.
 - why: at most ten words on why it works.`);
   return { line: str(j.line, 'line'), why: str(j.why, 'why') };
+}
+
+// Sends one recording to be written down word for word. The app keeps no copy.
+export async function analyzeSpeech(chunks: Float32Array[]): Promise<Words> {
+  return parseWords(await generateJson(speechPrompt, { inlineData: { mimeType: 'audio/wav', data: wavBase64(chunks) } }));
 }

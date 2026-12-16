@@ -1,12 +1,12 @@
 # Rep: a voice conversation gym for introverts
 
-Rep is a mobile app for practising conversations out loud. You speak, an AI character speaks back, and the conversation carries on as it would with a real person. Each session teaches one conversational skill, has you use it in a short spoken conversation, and then tells you how it went.
+Rep is a mobile app for practicing conversations out loud. You speak, an AI character speaks back, and the conversation carries on as it would with a real person. Each session teaches one conversational skill, has you use it in a short spoken conversation, and then tells you how it went.
 
 "Rep" is a working name. The app is a personal project and an early first version.
 
 ## Why
 
-Introverts usually know roughly what good conversation looks like. What is missing is a low-stakes place to rehearse it out loud, because reading advice does not build the reflex and practising on real people feels expensive when a skill is new.
+Introverts usually know roughly what good conversation looks like. What is missing is a low-stakes place to rehearse it out loud, because reading advice does not build the reflex and practicing on real people feels expensive when a skill is new.
 
 The content is based on a research summary of the conversation literature: studies on talking to strangers, follow-up questions, and how people underestimate how well conversations go.
 
@@ -20,18 +20,22 @@ The content is based on a research summary of the conversation literature: studi
 |---|---|---|
 | <img src="docs/screens/3-event.png" width="220" alt="A date: partner style choices and five moments to rehearse, with Start rehearsal at the bottom"> | <img src="docs/screens/4-lesson.png" width="220" alt="Lesson screen: the skill explained, an example, the scene and the goal"> | <img src="docs/screens/5-conversation.png" width="220" alt="Conversation screen: the goal, a circle for the character Dana, her last line, and Mic, Stuck and Type buttons above End conversation"> |
 
-| Feedback |
-|---|
-| <img src="docs/screens/6-feedback.png" width="220" alt="Feedback screen: goal met, what worked, and a line to try next time"> |
+| Feedback | Speech training | Speech check-up report |
+|---|---|---|
+| <img src="docs/screens/6-feedback.png" width="220" alt="Feedback screen: goal met, what worked, and a line to try next time"> | <img src="docs/screens/7-speech.png" width="220" alt="Speech training: the check-up card, four exercises and a Start check-up button"> | <img src="docs/screens/8-report.png" width="220" alt="Report: volume, pace, long pauses and filler words, with one exercise to practice"> |
 
 ## Features
 
-**Two ways to practise**
+**Three ways to practice**
 
-The app opens on two buttons, Path and Events. A back arrow in either one returns you there to switch.
+The app opens on three buttons: Path (what to say), Events (rehearsing what's coming up) and Speech training (how you sound). A back arrow in each returns you there.
 
 - **Path.** A night map with a winding road. Each skill is a stop on the road, and they unlock in order: greeting and opening, open-ended questions, follow-up questions, picking up details, and introducing yourself. Each round in which you meet a skill's goal earns it a star, and three stars master it. After that it stays open, and your practice partner gets harder every three rounds. Each chapter ends in a mixed-practice round that never runs out.
 - **Events.** Rehearsal for something coming up. Pick an event (a date or networking, so far), choose how the other person behaves (easy-going, reserved or hard to read), and rehearse one moment at a time, such as the first five minutes or leaving gracefully.
+- **Speech training.** No character replies. On your first visit you read one line at your "table voice", which becomes your volume target. A 30-second check-up then reports volume, pace, long pauses and filler words, and names one thing to work on. Four exercises of three rounds each can also be opened directly:
+  - **Speak up** (volume), with a live meter.
+  - **Slow down** (pace) and **Pause, don't "um"** (filler words), judged after you stop.
+  - **Be clear** (clarity): you read a line, and the app lists the words it didn't catch.
 
 **In a conversation**
 
@@ -47,11 +51,16 @@ The app opens on two buttons, Path and Events. A back arrow in either one return
 - Feedback says whether you met the goal, quotes something you said that worked, and offers one line to try next time.
 - Progress is saved on the device. There are no accounts.
 
+**Where your voice goes**
+
+Volume and pauses are measured on the phone. For the check-up and the pace, filler and clarity exercises, the recording is sent to Google to be written down. The app keeps loudness numbers only, never the audio.
+
 ## How it works
 
 ```mermaid
 flowchart TD
-    Home[Home] --> Choice{Path or Events?}
+    Home[Home] --> Choice{Path, Events or Speech training?}
+    Choice -->|Speech training| Speech[Check-up or exercise] --> Sound[Report: one thing to work on]
     Choice -->|Path| Skill[Next skill on the map]
     Choice -->|Events| Moment[Pick an event, a moment and a partner style]
     Skill --> Lesson[Lesson: the skill, an example and your goal]
@@ -62,8 +71,10 @@ flowchart TD
     End --> Feedback[Feedback from the transcript]
     Feedback --> Save[(Round saved on the device)]
     Save --> Again{What next?}
-    Again -->|New round| Talk
-    Again -->|Done| Home
+    Again -->|New round| Lesson
+    Again -->|New round| Brief
+    Again -->|Done| Skill
+    Again -->|Done| Moment
 ```
 
 **What happens during a conversation**
@@ -99,23 +110,26 @@ sequenceDiagram
 |---|---|
 | App | Expo SDK 54 (React Native 0.81) with TypeScript |
 | Spoken conversation | Gemini Live API (`gemini-3.8-live`) over a WebSocket |
-| Feedback and "Stuck?" suggestions | Gemini Flash Lite (`gemini-3.5-flash-lite`) over REST |
+| Feedback, "Stuck?" suggestions and writing down speech recordings | Gemini Flash Lite (`gemini-3.5-flash-lite`) over REST |
 | Audio capture and playback | `react-native-audio-api` |
 | Progress storage | SQLite on the device (`expo-sqlite`) |
 | Icons | `@expo/vector-icons` (Ionicons) |
 
-Both Gemini models are used on the free tier. On that tier, conversations may be used by Google to improve its products.
+Both Gemini models are used on the free tier. On that tier, conversations and recordings may be used by Google to improve its products.
 
 ## Repository layout
 
 | Path | What it holds |
 |---|---|
 | [`rep/`](rep) | The Expo app |
-| [`rep/App.tsx`](rep/App.tsx) | Screens and navigation |
+| [`rep/App.tsx`](rep/App.tsx) | Navigation, Path, Events and conversation screens |
+| [`rep/SpeechScreens.tsx`](rep/SpeechScreens.tsx) | Speech training screens and the recorder |
+| [`rep/speech.ts`](rep/speech.ts) | Speech exercises and measurements |
+| [`rep/ui.tsx`](rep/ui.tsx) | Colors and shared components |
 | [`rep/content.ts`](rep/content.ts) | Skills, events, characters, and the logic that builds a conversation |
 | [`rep/gemini.ts`](rep/gemini.ts) | The live conversation, feedback and suggestions |
 | [`rep/db.ts`](rep/db.ts) | Saved progress |
-| [`rep/check.ts`](rep/check.ts) | Checks for the content logic |
+| [`rep/check.ts`](rep/check.ts) | Checks for the content and speech logic |
 | [`voice-test/`](voice-test) | A one-page browser test of the Gemini Live API |
 
 ## Running it
@@ -140,7 +154,7 @@ You need a Mac with Xcode 16.1 or later, Node, CocoaPods, and a free Gemini API 
    npx expo run:ios
    ```
 
-To run the content checks and the type-check:
+To run the checks and the type-check:
 
 ```bash
 node check.ts
@@ -158,7 +172,9 @@ This is a first version, tested in the iOS simulator only.
 - You cannot interrupt the character mid-reply, because the microphone is held back while it speaks.
 - The project stays on Expo SDK 54 so that it builds with Xcode 16. A `postinstall` script patches one line of `react-native-audio-api` for the same reason.
 - Android and real iPhones are untested.
+- The volume and pace thresholds are first guesses, not calibrated on a real phone. Steady background noise can count as speech.
+- "Be clear" shows what the speech model caught, which is not the same as what a person would hear. An accent can affect it.
 
-Planned next: more chapters and events, feedback on how you sound (pace, volume, clarity) with short voice exercises, onboarding, and settings.
+Planned next: more chapters and events, onboarding, and settings.
 
 This app is practice, not treatment. If fear of conversation is stopping daily life, a professional can help.
