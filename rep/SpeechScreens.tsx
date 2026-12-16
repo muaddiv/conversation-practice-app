@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, Text, View } from 'react-native';
 import { AudioManager, AudioRecorder } from 'react-native-audio-api';
 import { loadSpeech, saveSpeech } from './db';
 import { analyzeSpeech, hasKey } from './gemini';
@@ -258,6 +258,16 @@ export function ExerciseScreen({ id, go }: { id: Focus; go: Go }) {
     request.current++; setResult(null); setIndex(index + 1);
   };
   const done = result !== null && result !== 'loading';
+  const off = take.level - target;
+  const live = local && take.recording ? (off < -4 ? 'Louder' : off > 6 ? 'Very loud' : 'In the zone') : null;
+
+  // iOS has no live regions, so VoiceOver is told. Only a word that holds is spoken, or it would
+  // cut itself off several times a second.
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !live) return;
+    const id = setTimeout(() => AccessibilityInfo.announceForAccessibility(live), 500);
+    return () => clearTimeout(id);
+  }, [live]);
 
   return (
     <Page back={() => go({ name: 'speech' })} actions={<>
@@ -271,7 +281,7 @@ export function ExerciseScreen({ id, go }: { id: Focus; go: Go }) {
       {local && (
         <Card>
           <VolumeMeter diff={take.recording ? take.level - target : -20} />
-          <Text style={t.dim}>{take.recording ? (take.level - target < -4 ? 'Louder' : take.level - target > 6 ? 'Very loud' : 'In the zone') : 'The shaded part is your target.'}</Text>
+          <Text style={t.dim} accessibilityLiveRegion="polite">{live ?? 'The shaded part is your target.'}</Text>
         </Card>
       )}
       <Text style={t.dim} accessibilityLiveRegion="polite">{take.error ?? (take.recording ? 'Listening' : result === 'loading' ? 'Listening back…' : '')}</Text>
