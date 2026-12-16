@@ -99,7 +99,8 @@ export function useConversation(systemPrompt: string) {
     if (s.stopped) return;
     AudioManager.setSystemOptions({ ios: { category: 'playAndRecord', mode: ECHO_CANCEL ? 'voiceChat' : 'default', options: ['defaultToSpeaker', 'allowBluetoothHFP'] } });
     await AudioManager.setAudioSessionActivity(true);
-    if (s.stopped) return;
+    // Stopped during activation: stop() switched the session off before it had switched on.
+    if (s.stopped) { AudioManager.setAudioSessionActivity(false); return; }
 
     s.ctx = new AudioContext({ sampleRate: 24000 });
     s.queue = s.ctx.createBufferQueueSource();
@@ -117,6 +118,8 @@ export function useConversation(systemPrompt: string) {
       outputAudioTranscription: {},
     } }));
     ws.onmessage = (e) => {
+      // Messages already queued still arrive after stop(), and setupComplete would start the mic.
+      if (s.stopped) return;
       const msg = JSON.parse(typeof e.data === 'string' ? e.data : new TextDecoder().decode(e.data));
       if (msg.setupComplete) { setPhase('listening'); startMic(); }
       const sc = msg.serverContent; if (!sc) return;
