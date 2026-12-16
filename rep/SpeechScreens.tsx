@@ -46,10 +46,13 @@ function useTake(maxSeconds: number, onDone: (take: Take) => void) {
     try {
       setError(null);
       if ((await AudioManager.requestRecordingPermissions()) !== 'Granted') { setError('Microphone access is off. Allow it in Settings.'); return; }
+      // The screen may have been left while iOS was asking.
+      if (s.gone) return;
       // "measurement" asks iOS not to adjust the level, so loudness stays comparable.
       AudioManager.setSystemOptions({ ios: { category: 'playAndRecord', mode: 'measurement', options: ['defaultToSpeaker', 'allowBluetoothHFP'] } });
       await AudioManager.setAudioSessionActivity(true);
-      if (s.gone) return;
+      // Left during activation: the screen's cleanup has already run and found no recorder.
+      if (s.gone) { AudioManager.setAudioSessionActivity(false); return; }
       s.chunks = []; s.levels = []; setNow({ seconds: 0, level: -100 });
       const rec = new AudioRecorder({ iosVoiceProcessing: false, androidInputPreset: 'voiceRecognition' });
       s.rec = rec;
